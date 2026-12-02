@@ -1,0 +1,15 @@
+[project]
+name = "orchestra-datasets"
+version = "0.1.0"
+description = "Five company graphs on TuringDB for agents to traverse, reason over and write back to"
+requires-python = ">=3.10"
+dependencies = [
+    "turingdb==3.1",
+    "pandas>=2.0",
+]
+
+[dependency-groups]
+agent = ["anthropic"]
+
+[tool.uv]
+package = false
