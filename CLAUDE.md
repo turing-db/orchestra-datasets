@@ -37,6 +37,9 @@ registers itself as an `Agent` node on its first write
 
 - Never stop or delete another TuringDB server, and never delete `.turing/` unless the user asks.
 - Do not edit `datasets/*/*.jsonl.gz`. To add data, write it through a change (see the skill, section 5).
+- Batch writes: one change per agent run, each new node created with its edges in one `MATCH ... CREATE`,
+  and no `COMMIT` unless a later statement must match a node made earlier in the change. Every commit is kept,
+  so per-action changes or commits grow the graph for nothing.
 - Bound every variable-length path. Use `count(DISTINCT ...)` when counting entities reached by paths.
 - When a result is empty, check label, property and edge names and the arrow direction first: unknown names
   return 0 rows, not an error.

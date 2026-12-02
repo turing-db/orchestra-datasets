@@ -265,16 +265,17 @@ Your agent records a tariff exposure review for a shipment that is still at sea:
 ```python
 c.set_graph("global_shipping")
 c.new_change()
-c.query('CREATE (:AgentAction {sid: "act:my-001", name: "Tariff exposure SHP-2026-IST1-001001", kind: "flag", '
+c.query('MATCH (g:Agent {code: "my_agent"}), (st:ProcessStep {code: "wf21_s2"}), '
+        '(s:Shipment {shipment_id: "SHP-2026-IST1-001001"}), (k:Control {code: "ctl_tariff_watch"}) '
+        'CREATE (a:AgentAction {sid: "act:my-001", name: "Tariff exposure SHP-2026-IST1-001001", kind: "flag", '
         'summary: "China-origin 7208.10 steel arriving after 2026-11-20; Section 301 rate 50 percent applies", '
-        'outcome: "customer briefing proposed", at: "2026-11-30T13:00:00", confidence: 0.9, review_status: "pending_review"})')
-c.query("COMMIT")
-c.query('MATCH (a:AgentAction {sid: "act:my-001"}), (g:Agent {code: "my_agent"}), '
-        '(st:ProcessStep {code: "wf21_s2"}), (s:Shipment {shipment_id: "SHP-2026-IST1-001001"}), (k:Control {code: "ctl_tariff_watch"}) '
-        'CREATE (a)-[:TAKEN_BY]->(g), (a)-[:FOR_STEP]->(st), (a)-[:ON]->(s), (a)-[:CITES]->(k)')
+        'outcome: "customer briefing proposed", at: "2026-11-30T13:00:00", confidence: 0.9, review_status: "pending_review"})'
+        '-[:TAKEN_BY]->(g), (a)-[:FOR_STEP]->(st), (a)-[:ON]->(s), (a)-[:CITES]->(k)')
 c.query("CHANGE SUBMIT")
-c.checkout()
+c.checkout("main")
 ```
+
+The node and its edges are created in one statement, so the change needs no `COMMIT` and adds a single commit to the graph. Put everything one run of your agent writes into one change like this, rather than one change per action (see [building agents](../../docs/building-agents.md#keep-the-history-small)).
 
 Other useful writes:
 - A sanctions hold proposal: `AgentAction {kind: "hold"}` on a `ScreeningResult`, citing `ctl_screen_ownership` and the OFAC 50 percent rule requirement.

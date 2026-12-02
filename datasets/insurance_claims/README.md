@@ -199,16 +199,17 @@ Your agent proposes an SIU referral for a claim that used two RING010 providers 
 ```python
 c.set_graph("insurance_claims")
 c.new_change()
-c.query('CREATE (:AgentAction {sid: "act:my-001", name: "Refer CM007410: two RING010 providers", kind: "refer", '
+c.query('MATCH (g:Agent {code: "my_agent"}), (s:ProcessStep {code: "cl_siu_referral"}), (x:Claim {claim_id: "CM007410"}), '
+        '(k:Control {code: "siu_threshold"}) '
+        'CREATE (a:AgentAction {sid: "act:my-001", name: "Refer CM007410: two RING010 providers", kind: "refer", '
         'summary: "Claim uses body shop PR000075 and law firm PR000188 of RING010", outcome: "referral proposed", '
-        'at: "2026-01-05T09:00:00", confidence: 0.82, review_status: "pending_review"})')
-c.query("COMMIT")
-c.query('MATCH (a:AgentAction {sid: "act:my-001"}), (g:Agent {code: "my_agent"}), '
-        '(s:ProcessStep {code: "cl_siu_referral"}), (x:Claim {claim_id: "CM007410"}), (k:Control {code: "siu_threshold"}) '
-        'CREATE (a)-[:TAKEN_BY]->(g), (a)-[:FOR_STEP]->(s), (a)-[:ON]->(x), (a)-[:CITES]->(k)')
+        'at: "2026-01-05T09:00:00", confidence: 0.82, review_status: "pending_review"})-[:TAKEN_BY]->(g), '
+        '(a)-[:FOR_STEP]->(s), (a)-[:ON]->(x), (a)-[:CITES]->(k)')
 c.query("CHANGE SUBMIT")
-c.checkout()
+c.checkout("main")
 ```
+
+The node and its edges are created in one statement, so the change needs no `COMMIT` and adds a single commit to the graph. Put everything one run of your agent writes into one change like this, rather than one change per action (see [building agents](../../docs/building-agents.md#keep-the-history-small)).
 
 Other useful writes:
 - A payment hold: `AgentAction {kind: "hold"}` on a `ClaimPayment`, citing `ctl:siu_hold` or `ctl:shared_account`.

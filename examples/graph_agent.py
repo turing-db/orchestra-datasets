@@ -3,8 +3,8 @@
 It has three tools:
   describe_schema      labels, edge types and the documented schema of the graph
   run_cypher           read-only Cypher against the graph (writes are refused)
-  record_agent_action  writes one AgentAction node back, linked to the agent, the step,
-                       the record and anything it cites, in its own change
+  record_agent_action  queues an AgentAction, linked to the agent, the step, the record and
+                       anything it cites; all queued actions are written in one change at the end
 
 The graphs ship with no agents in them. On its first write this agent registers itself as an
 Agent node (code from --agent), linked to the process step given with --step (CAN_PERFORM)
@@ -85,31 +85,20 @@ def run_cypher(query: str) -> str:
     return table(df)
 
 
-def ensure_agent() -> None:
-    """Create this agent's Agent node the first time it writes, in its own change."""
-    found = db.query("MATCH (a:Agent {code: $c}) RETURN count(a) AS n", {"c": AGENT_CODE})
-    if len(found) and int(found["n"].iloc[0]) > 0:
-        return
-    db.new_change()
-    try:
-        db.query("CREATE (:Agent {sid: $sid, code: $code, name: $name, purpose: $purpose, autonomy: $autonomy})",
-                 {"sid": f"agent:{AGENT_CODE}", "code": AGENT_CODE, "name": AGENT_CODE.replace("_", " ").capitalize(),
-                  "purpose": AGENT_PURPOSE, "autonomy": "propose"})
-        db.query("COMMIT")
-        if AGENT_STEP:
-            db.query("MATCH (a:Agent {code: $c}), (s:ProcessStep {code: $s}) CREATE (a)-[:CAN_PERFORM]->(s)",
-                     {"c": AGENT_CODE, "s": AGENT_STEP})
-            db.query("MATCH (a:Agent {code: $c}), (:ProcessStep {code: $s})-[:PERFORMED_BY]->(r:Role) "
-                     "CREATE (a)-[:SUPERVISED_BY]->(r)", {"c": AGENT_CODE, "s": AGENT_STEP})
-        db.query("CHANGE SUBMIT")
-    finally:
-        db.checkout("main")
+PENDING: list[dict] = []  # actions queued during the run, written together at the end
+
+
+def exists(label: str | None, key: str, value: str) -> bool:
+    target = f"(t:{label} {{{key}: $v}})" if label else f"(t {{{key}: $v}})"
+    found = db.query(f"MATCH {target} RETURN count(t) AS n", {"v": value})
+    return len(found) > 0 and int(found["n"].iloc[0]) > 0
 
 
 @beta_tool
 def record_agent_action(record_sid: str, step_code: str, kind: str, summary: str, outcome: str,
                         cites: list[str], confidence: float) -> str:
-    """Write what you did back to the graph as an AgentAction for a person to review.
+    """Record what you did, for a person to review. Actions are queued and written to the graph together,
+    in one change, when the run ends.
 
     Args:
         record_sid: sid of the record the action is about, as returned by RETURN n.sid (for example "complaint:1").
@@ -120,30 +109,60 @@ def record_agent_action(record_sid: str, step_code: str, kind: str, summary: str
         cites: sids of nodes the action relies on (controls, requirements, SOPs, lots, results).
         confidence: 0 to 1.
     """
-    ensure_agent()
-    sid = f"act:{AGENT_CODE}-{int(time.time() * 1000)}"
-    props = {"sid": sid, "name": summary[:80], "kind": kind, "summary": summary, "outcome": outcome,
-             "at": time.strftime("%Y-%m-%dT%H:%M:%S"), "confidence": float(confidence),
-             "review_status": "pending_review"}
-    links = [("TAKEN_BY", "Agent", "code", AGENT_CODE), ("FOR_STEP", "ProcessStep", "code", step_code),
-             ("ON", None, "sid", record_sid)] + [("CITES", None, "sid", c) for c in cites]
+    if not exists(None, "sid", record_sid):
+        return f"Not queued: no node has sid {record_sid!r}. Look it up with run_cypher first."
+    if not exists("ProcessStep", "code", step_code):
+        return f"Not queued: no ProcessStep has code {step_code!r}."
+    kept = [c for c in dict.fromkeys(cites) if exists(None, "sid", c)]
+    dropped = [c for c in cites if c not in kept]
+    sid = f"act:{AGENT_CODE}-{int(time.time() * 1000)}-{len(PENDING)}"
+    PENDING.append({"sid": sid, "step": step_code, "record": record_sid, "cites": kept,
+                    "props": {"sid": sid, "name": summary[:80], "kind": kind, "summary": summary, "outcome": outcome,
+                              "at": time.strftime("%Y-%m-%dT%H:%M:%S"), "confidence": float(confidence),
+                              "review_status": "pending_review"}})
+    note = f" Not found, so not cited: {', '.join(dropped)}." if dropped else ""
+    return f"Queued {sid}; it is written with the rest of this run's actions when the run ends.{note}"
+
+
+def write_pending() -> None:
+    """Write every queued action in one change and one CHANGE SUBMIT, so a run adds one commit to the graph.
+
+    Each action is a single MATCH ... CREATE that makes the node and all its edges at once. A node created
+    earlier in the same change is not visible to MATCH until a COMMIT, so creating node and edges together
+    avoids a COMMIT per action. The only extra commit is the first time the agent registers itself.
+    """
+    if not PENDING:
+        return
+    db.checkout("main")
+    new_agent = not exists("Agent", "code", AGENT_CODE)
     db.new_change()
     try:
-        db.query("CREATE (:AgentAction {sid: $sid, name: $name, kind: $kind, summary: $summary, "
-                 "outcome: $outcome, at: $at, confidence: $confidence, review_status: $review_status})", props)
-        db.query("COMMIT")  # the new node is only visible to MATCH after a commit
-        missing = []
-        for edge, label, key, value in links:
-            target = f"(t:{label} {{{key}: $v}})" if label else f"(t {{{key}: $v}})"
-            found = db.query(f"MATCH (a:AgentAction {{sid: $sid}}), {target} CREATE (a)-[:{edge}]->(t) RETURN count(t) AS n",
-                             {"sid": sid, "v": value})
-            if len(found) == 0 or int(found["n"].iloc[0]) == 0:
-                missing.append(f"{edge} -> {value}")
+        if new_agent:
+            agent = {"sid": f"agent:{AGENT_CODE}", "code": AGENT_CODE, "name": AGENT_CODE.replace("_", " ").capitalize(),
+                     "purpose": AGENT_PURPOSE, "autonomy": "propose", "step": AGENT_STEP}
+            props = "{sid: $sid, code: $code, name: $name, purpose: $purpose, autonomy: $autonomy}"
+            if AGENT_STEP and exists("ProcessStep", "code", AGENT_STEP):
+                db.query(f"MATCH (s:ProcessStep {{code: $step}})-[:PERFORMED_BY]->(r:Role) "
+                         f"CREATE (g:Agent {props})-[:CAN_PERFORM]->(s), (g)-[:SUPERVISED_BY]->(r)", agent)
+            else:
+                db.query(f"CREATE (:Agent {props})", agent)
+            db.query("COMMIT")  # the actions below MATCH the agent, so it has to be committed first
+        for act in PENDING:
+            params = {**act["props"], "agent": AGENT_CODE, "step": act["step"], "record": act["record"]}
+            match = ["(g:Agent {code: $agent})", "(s:ProcessStep {code: $step})", "(r {sid: $record})"]
+            create = ["(a:AgentAction {sid: $sid, name: $name, kind: $kind, summary: $summary, outcome: $outcome, "
+                      "at: $at, confidence: $confidence, review_status: $review_status})-[:TAKEN_BY]->(g)",
+                      "(a)-[:FOR_STEP]->(s)", "(a)-[:ON]->(r)"]
+            for i, c in enumerate(act["cites"]):
+                params[f"c{i}"] = c
+                match.append(f"(c{i} {{sid: $c{i}}})")
+                create.append(f"(a)-[:CITES]->(c{i})")
+            db.query(f"MATCH {', '.join(match)} CREATE {', '.join(create)}", params)
         db.query("CHANGE SUBMIT")
+        print(f"\nWrote {len(PENDING)} action(s) to {GRAPH} in one change.")
     finally:
         db.checkout("main")
-    note = f" Not found, so not linked: {', '.join(missing)}." if missing else ""
-    return f"Recorded {sid} (pending_review).{note}"
+    PENDING.clear()
 
 
 SYSTEM = """You are the {agent} agent working on the {graph} graph in TuringDB, the operating data of a company.
@@ -154,9 +173,10 @@ Work from the graph, not from memory. Start with describe_schema, then answer wi
 following relationships as many hops as the question needs (lots to raw materials to suppliers, records to
 process steps to controls to regulations to the people accountable). Name the nodes you relied on by sid or code.
 
-When you have concluded something a person should act on, call record_agent_action once with the record,
-the process step, and the controls, requirements or records you relied on. Then give a short answer:
-what you found, the path through the graph that shows it, and what you recorded."""
+When you have concluded something a person should act on, call record_agent_action with the record,
+the process step, and the controls, requirements or records you relied on. Record conclusions, not every
+query: one action per decision. Then give a short answer: what you found, the path through the graph that
+shows it, and what you recorded."""
 
 
 def main() -> None:
@@ -190,15 +210,18 @@ def main() -> None:
         tools=[describe_schema, run_cypher, record_agent_action],
         messages=[{"role": "user", "content": a.question}],
     )
-    for message in runner:
-        for block in message.content:
-            if block.type == "tool_use":
-                arg = block.input.get("query") or block.input.get("summary") or ""
-                print(f"\n> {block.name} {arg}".rstrip())
-            elif block.type == "text" and message.stop_reason != "tool_use":
-                print("\n" + block.text)
-        if message.stop_reason == "refusal":
-            print("\n(the model declined this request)")
+    try:
+        for message in runner:
+            for block in message.content:
+                if block.type == "tool_use":
+                    arg = block.input.get("query") or block.input.get("summary") or ""
+                    print(f"\n> {block.name} {arg}".rstrip())
+                elif block.type == "text" and message.stop_reason != "tool_use":
+                    print("\n" + block.text)
+            if message.stop_reason == "refusal":
+                print("\n(the model declined this request)")
+    finally:
+        write_pending()  # one change, one commit, for everything this run recorded
 
 
 if __name__ == "__main__":

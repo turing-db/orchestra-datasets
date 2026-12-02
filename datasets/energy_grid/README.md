@@ -285,7 +285,7 @@ More to try:
 
 ## Write-back examples
 
-Writes go in a change. See the turingdb skill. The graph ships with no agents, so register your agent first as an `Agent` node, for example `(g:Agent {code: "my_agent"})`, as shown in [building agents](../../docs/building-agents.md).
+The graph ships with no agents, so register your agent first as an `Agent` node, for example `(g:Agent {code: "my_agent"})`, as shown in [building agents](../../docs/building-agents.md). Each statement below creates a node and its edges together. Run all of a run's statements inside one change (`new_change()`, the statements, then `CHANGE SUBMIT`) with no `COMMIT` between them, so the run adds a single commit to the graph.
 
 ```cypher
 // Your agent records the conflict it found on a flexibility contract and cites the licence condition
@@ -296,12 +296,13 @@ CREATE (x:AgentAction {sid: "act:my-001", name: "Conflict: provider and licensee
         at: "2026-12-02T10:00:00", confidence: 0.9, review_status: "pending_review"}),
        (x)-[:TAKEN_BY]->(a), (x)-[:FOR_STEP]->(st), (x)-[:ON]->(fc), (x)-[:CITES]->(q);
 
-// Your agent opens a work item to re-inspect Pershore T2
-MATCH (t:Transformer {name: "Pershore T2"}), (st:ProcessStep {code: "insp_inspect"}), (a:Agent {code: "my_agent"})
+// Your agent opens a work item to re-inspect Pershore T2, for an inspector to pick up
+MATCH (t:Transformer {name: "Pershore T2"}), (st:ProcessStep {code: "insp_inspect"})-[:PERFORMED_BY]->(:Role)<-[:HAS_ROLE]-(p:Employee)
+WITH t, st, p LIMIT 1
 CREATE (w:WorkItem {sid: "wi:my-001", name: "Urgent inspection Pershore T2", status: "open", opened_at: "2026-12-02T09:00:00"}),
-       (w)-[:INSTANCE_OF]->(st), (w)-[:ABOUT]->(t), (w)-[:ASSIGNED_TO]->(a);
+       (w)-[:INSTANCE_OF]->(st), (w)-[:ABOUT]->(t), (w)-[:ASSIGNED_TO]->(p);
 
-// Your agent proposes a back-feed for a new fault (commit before matching new nodes)
+// Your agent proposes a back-feed for a new fault
 MATCH (f:HVFeeder {name: "Bromyard 11 kV Hop Kiln"}), (n:NormallyOpenPoint {code: "NOP0299"})
 CREATE (r:RestorationStep {sid: "rs:my-001", name: "Proposed back-feed via NOP0299", action: "close NOP0299", seq: 1, at: "2026-12-02T07:05:00"}),
        (r)-[:OPERATED]->(n);

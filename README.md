@@ -114,14 +114,13 @@ Each dataset contains a few connected scenarios with known answers, hidden among
 
 The dataset READMEs describe them. You can use them to test whether an agent finds the right answer.
 
-## Finding the work and writing back
+## Building an agent
 
-The graphs ship with no agents in them. Start from the work: every graph's example query "Where the hours go" ranks process steps by staff hours, SLA breaches and open items, and shows which steps the company marks as `automatable`. Each step links to its SOP, the data it reads, the controls on it and the people doing it today.
+1. **Pick the work.** Run the query "Where the hours go" in any graph. It shows which steps take the most staff time, miss their deadlines most often, or have the most work waiting.
+2. **Build the agent.** Each step links to its procedure, the data it uses, the rules on it and the people doing it today. That is what your agent needs to take the work on.
+3. **Save what it does.** Your agent writes its actions back into the graph. Write each run's actions together in one change, so the graph's history stays small.
 
-When an agent acts, it records what it did in the graph, linked to the record, the process step and what it relied on, and opens `WorkItem` nodes for people to pick up. Writes go through TuringDB changes, so an agent's work is versioned and can be reviewed before it is merged, and a what-if can be tried and thrown away.
-
-- [docs/building-agents.md](docs/building-agents.md): finding work to automate, the agent loop, suggested shapes for writing back, query tips
-- [examples/graph_agent.py](examples/graph_agent.py): a working Claude agent with three tools (read the schema, run read-only Cypher, record an action) that registers itself in the graph and works on any of the five
+[docs/building-agents.md](docs/building-agents.md) walks through it, and [examples/graph_agent.py](examples/graph_agent.py) is a working Claude agent to start from.
 
 ## Repo layout
 

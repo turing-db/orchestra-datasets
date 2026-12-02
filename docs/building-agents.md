@@ -43,7 +43,7 @@ Other places to look: work items that bounce between steps (`WorkItem -NEXT-> Wo
 
 ## Writing back
 
-TuringDB writes go through a change, like a branch. Create the nodes, `COMMIT` so later statements can see them, create the edges, then `CHANGE SUBMIT` to merge into main. Every node needs a unique `sid`. Property types are fixed per property name across the graph, so keep to the types below (`confidence` is a float, dates are ISO strings).
+TuringDB writes go through a change, which works like a git branch. Open a change, write, then `CHANGE SUBMIT` to merge it into main. Every node needs a unique `sid`. Property types are fixed per property name across the graph, so keep to the types below (`confidence` is a float, dates are ISO strings).
 
 These are suggested shapes. Nothing in the data uses them yet, so you are free to change them, but following them keeps your writes queryable next to the enterprise layer.
 
@@ -58,7 +58,15 @@ These are suggested shapes. Nothing in the data uses them yet, so you are free t
     -[:INSTANCE_OF]->(:ProcessStep)  -[:ABOUT]->(record)  -[:ASSIGNED_TO]->(:Employee | :Agent)
 ```
 
-Register the agent once, then record each action:
+### Keep the history small
+
+TuringDB keeps every commit, so the way an agent writes decides how fast the graph grows. One change submitted with no `COMMIT` inside it adds one commit, however many statements it holds. Each `COMMIT` inside a change adds another. An agent that opens a change per action, or commits after every statement, leaves thousands of tiny commits behind it.
+
+- **One change per run.** Collect what the agent decides during a run, then write it all in one change and one `CHANGE SUBMIT` at the end.
+- **Node and edges in one statement.** A node created in a change cannot be matched until a `COMMIT`. So create it together with its edges: `MATCH` the existing nodes it links to, then `CREATE` the new node and its edges in the same statement. That needs no `COMMIT` at all.
+- **`COMMIT` only when a later statement must match something new.** Registering the agent is the usual case, and it happens once.
+- **Record decisions, not reads.** Write an action when the agent concludes something a person should see, not for every query it runs.
+- **Use an unsubmitted change for what-ifs.** Write the scenario, query it, then `checkout("main")` without submitting. Nothing is added to main.
 
 ```python
 from turingdb import TuringDB
@@ -66,40 +74,40 @@ from turingdb import TuringDB
 db = TuringDB(host="localhost", port=6666)
 db.set_graph("petrochem_ops")
 
-# 1. the agent itself, the step it works on and the role that reviews it
+# once: register the agent, linked to its step and to the role that reviews it
 db.new_change()
-db.query('CREATE (:Agent {sid: "agent:complaint_tracer", code: "complaint_tracer", name: "Complaint tracer", '
-         'purpose: "Traces a complaint back to the lots and process conditions behind it", autonomy: "propose"})')
-db.query("COMMIT")  # a MATCH cannot see nodes created in the same change until this commit
-db.query('MATCH (a:Agent {code: "complaint_tracer"}), (s:ProcessStep {code: "cc_trace"}) CREATE (a)-[:CAN_PERFORM]->(s)')
-db.query('MATCH (a:Agent {code: "complaint_tracer"}), (s:ProcessStep {code: "cc_trace"})-[:PERFORMED_BY]->(r:Role) '
-         'CREATE (a)-[:SUPERVISED_BY]->(r)')
+db.query('MATCH (s:ProcessStep {code: "cc_trace"})-[:PERFORMED_BY]->(r:Role) '
+         'CREATE (g:Agent {sid: "agent:complaint_tracer", code: "complaint_tracer", name: "Complaint tracer", '
+         'purpose: "Traces a complaint back to the lots and process conditions behind it", autonomy: "propose"})'
+         '-[:CAN_PERFORM]->(s), (g)-[:SUPERVISED_BY]->(r)')
 db.query("CHANGE SUBMIT")
 db.checkout("main")
 
-# 2. one action, linked to the agent, the step, the record and the control it relied on
-sid = "act:complaint_tracer-0001"
+# every run: all of the run's actions in one change, each one a single MATCH ... CREATE
+actions = [  # gathered while the agent worked
+    {"sid": "act:complaint_tracer-0001", "record": "CP-2601", "control": "lot_release",
+     "summary": "CP-2601 traces to two lots made during the C-425 vacuum loss", "outcome": "investigation drafted"},
+]
 db.new_change()
-db.query("""CREATE (:AgentAction {sid: $sid, name: $summary, kind: "trace", summary: $summary,
-            outcome: "investigation drafted", at: "2026-12-12T10:00:00", confidence: 0.9,
-            review_status: "pending_review"})""",
-         {"sid": sid, "summary": "CP-2601 traces to two lots made during the C-425 vacuum loss"})
-db.query("COMMIT")
-db.query('MATCH (a:AgentAction {sid: $sid}), (g:Agent {code: "complaint_tracer"}) CREATE (a)-[:TAKEN_BY]->(g)', {"sid": sid})
-db.query('MATCH (a:AgentAction {sid: $sid}), (s:ProcessStep {code: "cc_trace"}) CREATE (a)-[:FOR_STEP]->(s)', {"sid": sid})
-db.query('MATCH (a:AgentAction {sid: $sid}), (c:Complaint {code: "CP-2601"}) CREATE (a)-[:ON]->(c)', {"sid": sid})
-db.query('MATCH (a:AgentAction {sid: $sid}), (k:Control {code: "lot_release"}) CREATE (a)-[:CITES]->(k)', {"sid": sid})
-db.query("CHANGE SUBMIT")
+for a in actions:
+    db.query("""MATCH (g:Agent {code: "complaint_tracer"}), (s:ProcessStep {code: "cc_trace"}),
+                      (c:Complaint {code: $record}), (k:Control {code: $control})
+                CREATE (x:AgentAction {sid: $sid, name: $summary, kind: "trace", summary: $summary, outcome: $outcome,
+                        at: "2026-12-12T10:00:00", confidence: 0.9, review_status: "pending_review"})-[:TAKEN_BY]->(g),
+                       (x)-[:FOR_STEP]->(s), (x)-[:ON]->(c), (x)-[:CITES]->(k)""", a)
+db.query("CHANGE SUBMIT")  # one commit for the whole run
 db.checkout("main")
 ```
 
-An agent with `autonomy: "propose"` should leave `review_status: "pending_review"` and open a `WorkItem` assigned to an employee in its supervising role. A reviewer can then set `review_status` to `approved` or `rejected` in a change of its own.
+If a `MATCH` finds nothing (a wrong code, for example), that statement creates nothing, so check that the nodes exist before writing. Run `CALL db.history()` to see how many commits your agent has added.
 
-A change is also a safe place to try things: run a what-if inside a change, query the result, and drop it by checking out main without submitting. That is a good way to measure an agent before letting it near main, for example by replaying a month of work items and comparing hours and SLA breaches.
+An agent with `autonomy: "propose"` should leave `review_status: "pending_review"` and open a `WorkItem` assigned to an employee in its supervising role, in the same change. A reviewer can then set `review_status` to `approved` or `rejected`, again batching a session of reviews into one change.
+
+A change is also a safe place to measure an agent before letting it near main, for example by replaying a month of work items in an unsubmitted change and comparing hours and SLA breaches.
 
 ## Example agent
 
-[examples/graph_agent.py](../examples/graph_agent.py) is a Claude agent with three tools: `describe_schema`, `run_cypher` (read-only) and `record_agent_action` (the write-back above). On its first write it registers itself as an `Agent` node under the name you give it. It uses the Anthropic Python SDK's tool runner, so the loop runs on your machine next to the database.
+[examples/graph_agent.py](../examples/graph_agent.py) is a Claude agent with three tools: `describe_schema`, `run_cypher` (read-only) and `record_agent_action` (the write-back above). It queues the actions it records and writes them in one change when the run ends, so each run adds one commit. The first time it writes, it registers itself as an `Agent` node under the name you give it. It uses the Anthropic Python SDK's tool runner, so the loop runs on your machine next to the database.
 
 ```bash
 export ANTHROPIC_API_KEY=...

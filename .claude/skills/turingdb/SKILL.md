@@ -98,27 +98,36 @@ RETURN [n IN nodes(p) | n.account_idx] AS ring
 
 ## 5. Writing back
 
-The data has no agents in it: every `WorkItem` is assigned to an `Employee`. An agent registers itself as an
-`Agent` node, then records its work as `AgentAction` and `WorkItem` nodes (suggested shapes in
+The data has no agents in it: every `WorkItem` is assigned to an `Employee`. An agent registers itself once
+as an `Agent` node, then records its work as `AgentAction` and `WorkItem` nodes (suggested shapes in
 `docs/building-agents.md`). Writes happen inside a change and reach `main` on `CHANGE SUBMIT`.
+
+**Keep the commit history small.** TuringDB keeps every commit. A change with no `COMMIT` inside it adds one
+commit on submit, however many statements it holds; each `COMMIT` adds another. So:
+- write everything one run produces in **one change**, submitted once at the end, never a change per action;
+- create each new node **together with its edges** in one `MATCH ... CREATE` statement. A node created in a
+  change is invisible to `MATCH` until `COMMIT`, so separate edge statements would force a `COMMIT` each time;
+- `COMMIT` only when a later statement must match a node created earlier in the change (registering the agent);
+- record decisions, not every read.
 
 ```python
 c.set_graph("petrochem_ops")
 c.new_change()
-c.query('CREATE (:Agent {sid: "agent:my_agent", code: "my_agent", name: "My agent", autonomy: "propose"})')
-c.query('CREATE (:AgentAction {sid: $sid, name: $s, kind: "trace", summary: $s, outcome: "drafted", '
-        'at: "2026-12-12T10:00:00", confidence: 0.9, review_status: "pending_review"})',
-        {"sid": "act:my-001", "s": "Traced CP-2601 to the C-425 vacuum loss"})
-c.query("COMMIT")                       # a MATCH cannot see nodes created in this change until COMMIT
-c.query('MATCH (a:AgentAction {sid: "act:my-001"}), (g:Agent {code: "my_agent"}) CREATE (a)-[:TAKEN_BY]->(g)')
-c.query('MATCH (a:AgentAction {sid: "act:my-001"}), (cp:Complaint {code: "CP-2601"}) CREATE (a)-[:ON]->(cp)')
-c.query("CHANGE SUBMIT")
+for a in actions:                       # everything this run decided
+    c.query('MATCH (g:Agent {code: "my_agent"}), (s:ProcessStep {code: $step}), (cp:Complaint {code: $record}) '
+            'CREATE (x:AgentAction {sid: $sid, name: $s, kind: "trace", summary: $s, outcome: "drafted", '
+            'at: "2026-12-12T10:00:00", confidence: 0.9, review_status: "pending_review"})-[:TAKEN_BY]->(g), '
+            '(x)-[:FOR_STEP]->(s), (x)-[:ON]->(cp)', a)
+c.query("CHANGE SUBMIT")                # one commit for the whole run
 c.checkout("main")
 ```
 
+- If any node in the `MATCH` is missing, the statement creates nothing. Check the codes first.
+- `CALL db.history()` lists the commits, to check how much an agent has added.
 - Give every new node a unique `sid`, and keep property types as the graph has them (`confidence` is a
   float, dates are ISO strings).
 - A change you never submit is a sandbox: write a what-if, query it, then `c.checkout("main")` to leave it.
+  Nothing reaches main, so use this for experiments rather than submitting and undoing.
 - Every commit is kept. `CALL db.history()` lists them, and `c.set_commit(hash)` reads the graph as it was.
 
 ## 6. Answering a question well

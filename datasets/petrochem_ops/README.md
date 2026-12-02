@@ -138,27 +138,26 @@ Good places for an agent here are the repetitive steps on that list: tracing a c
 
 The graph has no agents in it. When your agent writes, register it first as an `Agent` node, for example `(g:Agent {code: "my_agent"})`, as shown in [building agents](../../docs/building-agents.md). Its actions are then `AgentAction` nodes linked to it. Two examples for this graph follow, assuming the agent `my_agent` is already registered.
 
-Your agent records a complaint trace:
+Your agent records a complaint trace and, in the same change, opens a work item for a person to pick up:
 
 ```python
+c.set_graph("petrochem_ops")
 c.new_change()
-c.query('CREATE (:AgentAction {sid: "act:my-001", name: "Traced CP-2601", kind: "trace", summary: "Two lots from the C-425 vacuum loss", outcome: "investigation drafted", at: "2026-12-12T10:00:00", confidence: 0.9, review_status: "pending_review"})')
-c.query("COMMIT")
-c.query('MATCH (a:AgentAction {sid: "act:my-001"}), (g:Agent {code: "my_agent"}) CREATE (a)-[:TAKEN_BY]->(g)')
-c.query('MATCH (a:AgentAction {sid: "act:my-001"}), (cp:Complaint {code: "CP-2601"}) CREATE (a)-[:ON]->(cp)')
-c.query('MATCH (a:AgentAction {sid: "act:my-001"}), (s:ProcessStep {code: "cc_trace"}) CREATE (a)-[:FOR_STEP]->(s)')
-c.query('MATCH (a:AgentAction {sid: "act:my-001"}), (k:Control {code: "lot_release"}) CREATE (a)-[:CITES]->(k)')
+c.query('MATCH (g:Agent {code: "my_agent"}), (cp:Complaint {code: "CP-2601"}), (s:ProcessStep {code: "cc_trace"}), '
+        '(k:Control {code: "lot_release"}) '
+        'CREATE (a:AgentAction {sid: "act:my-001", name: "Traced CP-2601", kind: "trace", '
+        'summary: "Two lots from the C-425 vacuum loss", outcome: "investigation drafted", at: "2026-12-12T10:00:00", '
+        'confidence: 0.9, review_status: "pending_review"})-[:TAKEN_BY]->(g), '
+        '(a)-[:ON]->(cp), (a)-[:FOR_STEP]->(s), (a)-[:CITES]->(k)')
+c.query('MATCH (s:ProcessStep {code: "maint_schedule"})-[:PERFORMED_BY]->(:Role)<-[:HAS_ROLE]-(p:Employee), '
+        '(e:Equipment {tag: "K-210"}) WITH s, e, p LIMIT 1 '
+        'CREATE (w:WorkItem {sid: "wi:my-k210-1", name: "Approve deferral of K-210 inspection", code: "WI-MY-0001", '
+        'status: "open", opened_at: "2026-12-12T09:00:00"})-[:INSTANCE_OF]->(s), (w)-[:ABOUT]->(e), (w)-[:ASSIGNED_TO]->(p)')
 c.query("CHANGE SUBMIT")
+c.checkout("main")
 ```
 
-Your agent opens a work item for a person to pick up:
-
-```cypher
-CREATE (:WorkItem {sid: "wi:my-k210-1", name: "Approve deferral of K-210 inspection", code: "WI-MY-0001", status: "open", opened_at: "2026-12-12T09:00:00"})
-// COMMIT, then link it:
-MATCH (w:WorkItem {sid: "wi:my-k210-1"}), (s:ProcessStep {code: "maint_schedule"}) CREATE (w)-[:INSTANCE_OF]->(s)
-MATCH (w:WorkItem {sid: "wi:my-k210-1"}), (e:Equipment {tag: "K-210"}) CREATE (w)-[:ABOUT]->(e)
-```
+The node and its edges are created in one statement, so the change needs no `COMMIT` and adds a single commit to the graph. Put everything one run of your agent writes into one change like this, rather than one change per action (see [building agents](../../docs/building-agents.md#keep-the-history-small)).
 
 ## Full schema
 

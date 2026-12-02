@@ -195,15 +195,19 @@ The graph ships with no agents. Register your agent first as an `Agent` node, fo
 Your agent escalates an alert after triage, citing the SOP:
 
 ```python
+c.set_graph("retail_banking")
 c.new_change()
-c.query('CREATE (:AgentAction {sid: "act:my-001", name: "Escalate AL-003012", kind: "triage_decision", summary: "Payer also alerted in last 90 days", '
-        'outcome: "escalated", at: "2025-03-31T10:00:00", confidence: 0.82, review_status: "pending_review"})')
-c.query("COMMIT")
-c.query('MATCH (a:AgentAction {sid: "act:my-001"}), (ag:Agent {code: "my_agent"}), (st:ProcessStep {code: "tm_l1"}), '
-        '(al:Alert {code: "AL-003012"}), (s:SOP {code: "sop_tm_triage"}) '
-        'CREATE (a)-[:TAKEN_BY]->(ag), (a)-[:FOR_STEP]->(st), (a)-[:ON]->(al), (a)-[:CITES]->(s)')
+c.query('MATCH (ag:Agent {code: "my_agent"}), (st:ProcessStep {code: "tm_l1"}), (al:Alert {code: "AL-003012"}), '
+        '(s:SOP {code: "sop_tm_triage"}) '
+        'CREATE (a:AgentAction {sid: "act:my-001", name: "Escalate AL-003012", kind: "triage_decision", '
+        'summary: "Payer also alerted in last 90 days", outcome: "escalated", at: "2025-03-31T10:00:00", '
+        'confidence: 0.82, review_status: "pending_review"})-[:TAKEN_BY]->(ag), '
+        '(a)-[:FOR_STEP]->(st), (a)-[:ON]->(al), (a)-[:CITES]->(s)')
 c.query("CHANGE SUBMIT")
+c.checkout("main")
 ```
+
+The node and its edges are created in one statement, so the change needs no `COMMIT` and adds a single commit to the graph. Put everything one run of your agent writes into one change like this, rather than one change per action (see [building agents](../../docs/building-agents.md#keep-the-history-small)).
 
 Other writes that fit this graph:
 
