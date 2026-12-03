@@ -49,11 +49,12 @@ If you use uv, prefix the Python commands with `uv run`. On older macOS, an Inte
 
 ## Building an agent
 
-1. **Pick the work.** Run the example query "Where the hours go" in any graph to see which steps take the most staff time, run late or have work waiting.
-2. **Build the agent.** Each step links to its procedure, its data, its rules and the people doing it today.
-3. **Save what it does.** Write each run's actions back into the graph in one change, so the history stays small.
+1. **Explore the business.** Walk the graph to see how the company is structured: its departments and roles, the processes they run, the systems and data each step relies on, and the rules around them.
+2. **Find the bottlenecks.** Look for the work that costs the most time, misses its deadlines, piles up, or bounces between people and teams. Each graph's example queries are a place to start.
+3. **Build your agent.** Use any model, framework or platform you like: Claude, OpenAI, open-source models, Modal or your own setup. The graph is a TuringDB server you query with Cypher from the Python or JavaScript SDK, so it works with all of them.
+4. **Optimise it.** Find the best way for your agent to do the work, decide how several agents divide it and hand it to each other and to people, and measure how much faster, cheaper or safer the operation runs.
 
-[docs/building-agents.md](docs/building-agents.md) walks through it, and [examples/graph_agent.py](examples/graph_agent.py) is a working Claude agent to start from. With Claude Code, open the folder and ask in plain English: it uses the TuringDB skill in [.claude/skills/turingdb/](.claude/skills/turingdb/SKILL.md).
+[docs/building-agents.md](docs/building-agents.md) has queries to explore with and tips for writing results back to the graph. [examples/graph_agent.py](examples/graph_agent.py) is one small example agent, written with Claude, if you want something to start from.
 
 ## Links
 

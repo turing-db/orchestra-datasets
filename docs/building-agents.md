@@ -4,6 +4,8 @@ Each graph is the operating data of one company. It holds the company's records 
 
 All five companies are run by people. Every step is performed by a role, every work item is assigned to an employee, and each one records how long it took and whether it met its SLA. There are no agents in the data. Your agent is the first one, and the question is which work it should take on and how much better the operation runs once it does.
 
+Use any model, framework or platform: Claude, OpenAI, open-source models, Modal or your own setup. The graph is a TuringDB server you query with Cypher from the Python or JavaScript SDK. Wrap two functions as tools, one that runs a read-only query and one that writes a result back, and any model with tool calling can work on it.
+
 ## Finding work worth automating
 
 Start with where the time goes:
@@ -107,7 +109,7 @@ A change is also a safe place to measure an agent before letting it near main, f
 
 ## Example agent
 
-[examples/graph_agent.py](../examples/graph_agent.py) is a Claude agent with three tools: `describe_schema`, `run_cypher` (read-only) and `record_agent_action` (the write-back above). It queues the actions it records and writes them in one change when the run ends, so each run adds one commit. The first time it writes, it registers itself as an `Agent` node under the name you give it. It uses the Anthropic Python SDK's tool runner, so the loop runs on your machine next to the database.
+[examples/graph_agent.py](../examples/graph_agent.py) is one small example, written with Claude. Its tools are plain Python functions, so they carry over to any other model or framework. It has three: `describe_schema`, `run_cypher` (read-only) and `record_agent_action` (the write-back above). It queues the actions it records and writes them in one change when the run ends, so each run adds one commit. The first time it writes, it registers itself as an `Agent` node under the name you give it. It uses the Anthropic Python SDK's tool runner, so the loop runs on your machine next to the database.
 
 ```bash
 export ANTHROPIC_API_KEY=...
