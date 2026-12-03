@@ -60,3 +60,11 @@ If you use uv, prefix the Python commands with `uv run`. On older macOS, an Inte
 - TuringDB skills for Claude Code and other agents: https://github.com/turing-db/turingdb-skills
 
 All companies, people, accounts and transactions are fictional. Places, ports, products, substances and regulations are real.
+
+## The visualizer
+
+TuringDB ships with a graph visualizer built in, and `./start.sh` serves it at http://localhost:8080. The [visualizer](https://github.com/turing-db/turingdb-visualizer) is open source, so you can change it to fit your use case: add a map overlay, highlight paths, add a chat interface to talk to the graph, and much more.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/turing-db/turingdb/main/img/visualizer2.gif" width="820" alt="The TuringDB visualizer exploring a power grid graph">
+</p>
