@@ -73,19 +73,19 @@ TuringDB ships with a graph visualizer built in, and `./start.sh` serves it at h
 
 Three examples of what people have built on it:
 
-**A digital twin of a plant building.** The graph holds every floor, room and piece of equipment, and the power, cooling water and fire water lines that connect them. The 3D view is drawn from those records. An agent can use it to answer what stops if a pump or a panel fails, what has to be isolated before maintenance, and which drawings and parts belong to the equipment it is looking at.
+**A digital twin of a plant building.** Every floor, room and piece of equipment is in the graph, with the power, water and air lines between them, shown as physical routes or as graph connections. An agent can find what stops if a pump fails, or what to isolate before maintenance.
 
 <p align="center">
   <img src="assets/visualizer-plant-3d.gif" width="820" alt="A 3D view of a plant built from the graph, tracing the supplies into a selected piece of equipment">
 </p>
 
-**A web of interconnected dependencies.** This graph links submarine cables to the companies that own them, the company that built them, the repair ships, the ship managers and the maintenance agreements that cover each cable. When a cable is cut, an agent can follow those links to find who is affected, which ship can repair it and under which agreement. The bar at the bottom reads the graph as it was at earlier commits, so the agent can compare each past incident.
+**A web of interconnected dependencies.** Submarine cables linked to their owners, builder, repair ships and maintenance agreements. When a cable is cut, an agent can find who is affected and which ship can fix it, and compare past incidents by reading earlier commits.
 
 <p align="center">
   <img src="assets/visualizer-cable-lanes.png" width="820" alt="A lanes view of submarine cables: owners, cables, the builder, its ships and their managers, with a time travel bar of commits">
 </p>
 
-**One graph across every part of the operation.** Chemistry, recipes, manufacturing, sales, supply and the plant sit in one graph of a chemical company, so the links between them are there to follow. Asked for a path from a customer to a compound, the assistant walks from the customer's order to the lot that filled it, to the recipe and the plant that made it, to the compound itself, and highlights that path. Agents reason the same way: they find connections between parts of the business that usually sit in separate systems.
+**One graph across every part of the operation.** A chemical company's chemistry, manufacturing, sales, supply and plant in one graph. Asked for a path from a customer to a compound, the assistant follows the order, the lot and the recipe to the compound, the kind of cross-domain link an agent can reason over.
 
 <p align="center">
   <img src="assets/visualizer-chat.gif" width="820" alt="A chat assistant next to the graph: asked for a path from a customer to a compound, it answers and highlights the path">
