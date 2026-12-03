@@ -71,19 +71,20 @@ TuringDB ships with a graph visualizer built in, and `./start.sh` serves it at h
 
 Three examples of what people have built on it:
 
-<table>
-  <tr>
-    <td width="50%"><img src="assets/visualizer-plant-3d.gif" alt="A 3D view of a plant built from the graph, tracing the supplies into a selected piece of equipment"></td>
-    <td width="50%"><img src="assets/visualizer-cable-lanes.png" alt="A lanes view of submarine cables: owners, cables, the builder, its ships and their managers, with a time travel bar of commits"></td>
-  </tr>
-  <tr>
-    <td>A 3D plant placed from the graph. Click a piece of equipment to see its records and trace every supply into it.</td>
-    <td>A lanes view that follows one company across owners, cables, ships and operators. The bar at the bottom reads the graph at earlier commits.</td>
-  </tr>
-  <tr>
-    <td colspan="2"><img src="assets/visualizer-chat.gif" alt="A chat assistant next to the graph: asked for a path from a customer to a compound, it answers and highlights the path"></td>
-  </tr>
-  <tr>
-    <td colspan="2">A chat assistant beside the graph. Ask a question in plain English, and the answer's records light up as a path through the graph.</td>
-  </tr>
-</table>
+**A 3D plant placed from the graph.** Click a piece of equipment to see its records and trace every supply into it.
+
+<p align="center">
+  <img src="assets/visualizer-plant-3d.gif" width="820" alt="A 3D view of a plant built from the graph, tracing the supplies into a selected piece of equipment">
+</p>
+
+**A lanes view that follows one company across owners, cables, ships and operators.** The bar at the bottom reads the graph at earlier commits.
+
+<p align="center">
+  <img src="assets/visualizer-cable-lanes.png" width="820" alt="A lanes view of submarine cables: owners, cables, the builder, its ships and their managers, with a time travel bar of commits">
+</p>
+
+**A chat assistant beside the graph.** Ask a question in plain English, and the answer's records light up as a path through the graph.
+
+<p align="center">
+  <img src="assets/visualizer-chat.gif" width="820" alt="A chat assistant next to the graph: asked for a path from a customer to a compound, it answers and highlights the path">
+</p>
